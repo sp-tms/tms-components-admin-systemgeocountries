@@ -2,15 +2,18 @@
 
 namespace Apps\Tms\Components\System\Geo\Countries;
 
+use Apps\Core\Packages\Adminltetags\Traits\DynamicTable;
 use System\Base\BaseComponent;
 
 class CountriesComponent extends BaseComponent
 {
-    protected $package;
+    use DynamicTable;
+
+    protected $geoCountries;
 
     public function initialize()
     {
-        //$this->package = $this->usePackage(?::class);
+        $this->geoCountries = $this->basepackages->geoCountries->init();
     }
 
     /**
@@ -18,22 +21,100 @@ class CountriesComponent extends BaseComponent
      */
     public function viewAction()
     {
-        return;
+        if (isset($this->getData()['id'])) {
+            if ($this->getData()['id'] != 0) {
+                $country = $this->basepackages->geoCountries->getById($this->getData()['id']);
+
+                $this->view->country = $country;
+            }
+
+            if (!$this->view->country) {
+                return $this->throwIdNotFound();
+            }
+
+            $this->view->pick('countries/view');
+
+            return;
+        }
+
+        $controlActions =
+            [
+                'actionsToEnable'       =>
+                [
+                    'edit'      => 'system/geo/countries',
+                ]
+            ];
+
+        $replaceColumns =
+            [
+                'installed'  =>
+                    [
+                        'html' =>
+                            [
+                                '0' => 'No',
+                                '1' => 'Yes'
+                            ]
+                    ],
+                'enabled'  =>
+                    [
+                        'html' =>
+                            [
+                                '0' => 'No',
+                                '1' => 'Yes'
+                            ]
+                    ]
+                ];
+
+        $this->generateDTContent(
+            $this->geoCountries,
+            'system/geo/countries/view',
+            null,
+            ['name', 'capital', 'currency', 'installed', 'enabled'],
+            true,
+            ['name', 'capital', 'currency', 'installed', 'enabled'],
+            $controlActions,
+            null,
+            $replaceColumns,
+            'name',
+        );
+
+        $this->view->pick('countries/list');
     }
 
     /**
-     * @acl(name=add)
+     * @api_acl(name=view)
      */
-    public function addAction()
+    public function apiViewAction()
     {
-        $this->requestIsPost();
+        $this->initialize();
 
-        //$this->package->add{?}($this->postData());
+        if (isset($this->getData()['id'])) {
+            if ($this->getData()['id'] != 0) {
+                $geoCountry = $this->geoCountries->getById($this->getData()['id']);
 
-        $this->addResponse(
-            $this->package->packagesData->responseMessage,
-            $this->package->packagesData->responseCode
-        );
+                if (!$geoCountry) {
+                    return $this->throwIdNotFound();
+                }
+            }
+
+            $this->addResponse('Ok', 0, ['data' => $geoCountry]);
+
+            return;
+        }
+
+        if ($this->request->isPost()) {
+            $data =
+                $this->generateDTContent(
+                    $this->geoCountries,
+                    null,
+                    null,
+                    ['name', 'capital', 'currency', 'installed', 'enabled']
+                );
+
+            $this->addResponse('Ok', 0, ['data' => $data ?? []]);
+
+            return;
+        }
     }
 
     /**
@@ -43,26 +124,62 @@ class CountriesComponent extends BaseComponent
     {
         $this->requestIsPost();
 
-        //$this->package->update{?}($this->postData());
+        $this->geoCountries->updateCountry($this->postData());
 
         $this->addResponse(
-            $this->package->packagesData->responseMessage,
-            $this->package->packagesData->responseCode
+            $this->geoCountries->packagesData->responseMessage,
+            $this->geoCountries->packagesData->responseCode
         );
     }
 
-    /**
-     * @acl(name=remove)
-     */
-    public function removeAction()
+    public function installAction()
     {
         $this->requestIsPost();
 
-        //$this->package->remove{?}($this->postData());
+        $this->geoCountries->installCountry($this->postData());
 
         $this->addResponse(
-            $this->package->packagesData->responseMessage,
-            $this->package->packagesData->responseCode
+            $this->geoCountries->packagesData->responseMessage,
+            $this->geoCountries->packagesData->responseCode,
+            $this->geoCountries->packagesData->responseData ?? []
         );
+    }
+
+    public function uninstallAction()
+    {
+        $this->requestIsPost();
+
+        $this->geoCountries->uninstallCountry($this->postData());
+
+        $this->addResponse(
+            $this->geoCountries->packagesData->responseMessage,
+            $this->geoCountries->packagesData->responseCode,
+            $this->geoCountries->packagesData->responseData ?? []
+        );
+    }
+
+    public function searchCountryAction()
+    {
+        $this->requestIsPost();
+
+        if ($this->postData()['search']) {
+            $searchQuery = $this->postData()['search'];
+
+            if (strlen($searchQuery) < 3) {
+                return;
+            }
+
+            $countries = $this->geoCountries->searchCountries($searchQuery);
+
+            $countries = msort($countries, 'id');
+
+            $this->addResponse(
+                $this->geoCountries->packagesData->responseMessage,
+                $this->geoCountries->packagesData->responseCode,
+                ['countries' => $countries] ?? []
+            );
+        } else {
+            $this->addResponse('Search Query Missing', 1);
+        }
     }
 }
